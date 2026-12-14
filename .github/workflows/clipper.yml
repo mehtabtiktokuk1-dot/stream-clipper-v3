@@ -118,8 +118,6 @@ jobs:
           if [ -n "$YT_COOKIES" ]; then
             printf '%s' "$YT_COOKIES" > cookies.txt
           fi
-        if: ${{ secrets.YT_COOKIES != '' }}
-        run: printf '%s' "${{ secrets.YT_COOKIES }}" > cookies.txt
       - name: Run Stream Clipper v3
         env:
           GH_TOKEN: ${{ github.token }}
