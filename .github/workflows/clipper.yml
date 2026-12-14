@@ -112,6 +112,12 @@ jobs:
       - name: Install Python deps
         run: pip install -r requirements.txt
       - name: Write YouTube cookies if provided
+        env:
+          YT_COOKIES: ${{ secrets.YT_COOKIES }}
+        run: |
+          if [ -n "$YT_COOKIES" ]; then
+            printf '%s' "$YT_COOKIES" > cookies.txt
+          fi
         if: ${{ secrets.YT_COOKIES != '' }}
         run: printf '%s' "${{ secrets.YT_COOKIES }}" > cookies.txt
       - name: Run Stream Clipper v3
