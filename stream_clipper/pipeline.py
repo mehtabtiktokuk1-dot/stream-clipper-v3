@@ -409,8 +409,8 @@ def dispatch_next(cfg):
         style=cfg.style, captions=str(cfg.captions).lower(), caption_style=cfg.caption_style,
         hook=str(cfg.hook).lower(), resolution=cfg.resolution, focus=cfg.focus, layout=cfg.layout,
         facecam=cfg.facecam, cam_size=cfg.cam_size, game_fit=cfg.game_fit, quality=cfg.quality,
-        snap_sentences=str(cfg.snap).lower(), language=cfg.language, whisper_model=cfg.whisper_model,
-        fps=cfg.fps, auto_continue="true", chain_index=int(cfg.chain_index) + 1,
+        language=cfg.language, whisper_model=cfg.whisper_model,
+        chain_index=int(cfg.chain_index) + 1,
     )
     for k, v in vals.items():
         args += ["-f", f"{k}={v}"]
