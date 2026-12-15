@@ -470,7 +470,7 @@ def render_clip(
         "-movflags", "+faststart",
         str(out),
     ]
-    r = subprocess.run(cmd, capture_output=True, text=True, cwd=str(tmp))
+    r = subprocess.run(cmd, capture_output=True, text=True, cwd=str(tmp), timeout=600)
     if r.returncode != 0:
         raise RuntimeError("render failed: " + r.stderr[-900:])
 

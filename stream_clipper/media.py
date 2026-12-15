@@ -91,8 +91,8 @@ def ytdlp_base(client=None):
             _js_ok = "--js-runtimes" in sh(["yt-dlp", "--help"], check=False).stdout
         except Exception:
             _js_ok = False
-    a = ["yt-dlp", "--no-warnings", "--no-playlist", "--ignore-config", "--retries", "10",
-         "--fragment-retries", "15", "--socket-timeout", "30", "--geo-bypass"]
+    a = ["yt-dlp", "--no-warnings", "--no-playlist", "--ignore-config", "--no-part", "--force-overwrites",
+         "--concurrent-fragments", "4", "--retries", "5", "--fragment-retries", "8", "--socket-timeout", "20", "--geo-bypass"]
     if _js_ok and shutil.which("node"):
         a += ["--js-runtimes", "node"]
     ck = os.getenv("COOKIES_FILE", "cookies.txt")
@@ -105,20 +105,25 @@ def ytdlp_base(client=None):
     return a
 
 
-def ytdlp(extra, plat):
+def ytdlp(extra, plat, timeout=420):
     tries = YT_CLIENT_TRIES if plat == "youtube" else [None]
-    last = None
+    last_err = ""
     for c in tries:
-        r = subprocess.run(ytdlp_base(c) + extra, capture_output=True, text=True)
+        try:
+            r = subprocess.run(ytdlp_base(c) + extra, capture_output=True, text=True, timeout=timeout)
+        except subprocess.TimeoutExpired:
+            log(f"yt-dlp timed out after {timeout}s (client={c or 'default'})")
+            last_err = f"yt-dlp timed out after {timeout}s"
+            continue
         if r.returncode == 0:
             return r
-        last = r
         err = (r.stderr or "").strip()
+        last_err = err
         log(f"yt-dlp failed (client={c or 'default'}): {err.splitlines()[-1][:220] if err else '?'}")
         if any(k in err for k in ("Private video", "has been removed", "members-only", "Video unavailable")) \
                 and "Sign in" not in err:
             break
-    msg = (last.stderr or "")[-800:]
+    msg = last_err[-800:]
     if "Sign in to confirm" in msg or "bot" in msg.lower():
         msg += ("\n>>> YouTube blocked this server IP as a bot. Fix: add the YT_COOKIES secret "
                 "(and/or PROXY_URL). See README section 'YouTube blocks bots'.")
@@ -127,7 +132,7 @@ def ytdlp(extra, plat):
 
 def get_info(url, plat):
     try:
-        return json.loads(ytdlp(["-J", url], plat).stdout)
+        return json.loads(ytdlp(["-J", url], plat, timeout=90).stdout)
     except Exception as e:
         log("info lookup failed:", str(e)[-300:])
         return None
@@ -141,7 +146,7 @@ def decode_audio(path, ss=None, dur=None):
     if dur:
         cmd += ["-t", str(dur)]
     cmd += ["-vn", "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"]
-    r = subprocess.run(cmd, capture_output=True)
+    r = subprocess.run(cmd, capture_output=True, timeout=300)
     if r.returncode != 0 and not r.stdout:
         raise RuntimeError("ffmpeg decode failed: " + r.stderr.decode(errors="ignore")[-500:])
     return np.frombuffer(r.stdout, dtype=np.int16)
@@ -154,7 +159,7 @@ def direct_inputs(url, plat, h):
     if hit and time.time() - hit[0] < 1500:
         return hit[1]
     fmt = f"bv*[height<={h}][vcodec!*=av01]+ba/b[height<={h}]/bv*[height<={h}]+ba/b"
-    j = json.loads(ytdlp(["-J", "-f", fmt, "-S", f"res:{h},fps,br", url], plat).stdout)
+    j = json.loads(ytdlp(["-J", "-f", fmt, "-S", f"res:{h},fps,br", url], plat, timeout=90).stdout)
     fs = j.get("requested_formats") or [j]
     ins = [{"url": f["url"], "headers": f.get("http_headers") or j.get("http_headers") or {},
             "w": f.get("width"), "h": f.get("height"), "fps": f.get("fps"), "vcodec": f.get("vcodec")}

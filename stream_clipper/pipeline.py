@@ -236,18 +236,28 @@ def run_vod(cfg, work):
     log(f"VOD range {sec_to_hms(start)} -> {sec_to_hms(end)} ({(end - start) / 60:.1f} min)")
 
     if local:
+        log("decoding local audio...")
         a16 = decode_audio(cfg.url, ss=start, dur=end - start)
     else:
         for old in work.glob("aud.*"):
             old.unlink()
-        try:
-            ytdlp(["--download-sections", f"*{start:.2f}-{end:.2f}", "-f", "bestaudio/best",
-                   "-o", str(work / "aud.%(ext)s"), cfg.url], plat)
-            a16 = decode_audio(sorted(work.glob("aud.*"))[0])
-        except Exception as e:
-            log("audio section failed, downloading whole audio:", str(e)[-200:])
-            ytdlp(["-f", "bestaudio/best", "-o", str(work / "aud.%(ext)s"), cfg.url], plat)
+        full_vod = (start <= 1.0) and (not duration or end >= duration - 2.0)
+        if full_vod:
+            log("downloading full VOD audio...")
+            ytdlp(["-f", "bestaudio[ext=m4a]/bestaudio/best", "-o", str(work / "aud.%(ext)s"), cfg.url], plat, timeout=480)
+            log("decoding audio...")
             a16 = decode_audio(sorted(work.glob("aud.*"))[0], ss=start, dur=end - start)
+        else:
+            try:
+                log("downloading audio section...")
+                ytdlp(["--download-sections", f"*{start:.2f}-{end:.2f}", "-f", "bestaudio[ext=m4a]/bestaudio/best",
+                       "-o", str(work / "aud.%(ext)s"), cfg.url], plat, timeout=360)
+                log("decoding audio...")
+                a16 = decode_audio(sorted(work.glob("aud.*"))[0])
+            except Exception as e:
+                log("audio section failed, downloading whole audio:", str(e)[-200:])
+                ytdlp(["-f", "bestaudio[ext=m4a]/bestaudio/best", "-o", str(work / "aud.%(ext)s"), cfg.url], plat, timeout=480)
+                a16 = decode_audio(sorted(work.glob("aud.*"))[0], ss=start, dur=end - start)
 
     if len(a16) < SR * 20:
         raise RuntimeError("no audio received")
